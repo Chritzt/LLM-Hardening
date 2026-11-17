@@ -17,6 +17,7 @@ Ephemeres DevSecOps-Lab to secure LLM-Deployments on Hetzner Cloud, build with t
 Create a `.env`-Datei in the Root-Directory with your Hetzner Cloud API-Token:
 ```env
 HCLOUD_TOKEN=your_token
+TF_VAR_my_ip=your_ip
 ```
 ### 2. Init Terraform
 
