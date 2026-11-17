@@ -1,5 +1,5 @@
 .env
 *.pem
 __pycache__/
-*tfstate
+*tfstate*
 .terraform/
