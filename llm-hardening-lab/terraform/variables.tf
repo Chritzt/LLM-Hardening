@@ -18,3 +18,8 @@ variable "os_type" {
 variable "disk_size" {
     default = "20"
 }
+
+variable "my_ip" {
+    type        = string
+    description = "My Home-IP for SSH"
+}

@@ -4,11 +4,12 @@ Ephemeres DevSecOps-Lab to secure LLM-Deployments on Hetzner Cloud, build with t
 
 ## Project Structure
 - `terraform/`
-  - `main.tf` (Hetzner Provider, Server-Resources `cpx02`, SSH-Key-Binding)
+  - `main.tf` (Hetzner Provider, Server-Resources `cpx02`, SSH-Key-Binding, Firewall-Rules)
   - `variables.tf` (Variables for Region, Server-Typ, OS)
 - `infra/`
   - `cloud-init.yaml` (Automatic Setup for Swap, UFW and Docker)
 - `.gitignore` (secures `.env`, States and temporary Terraform-files)
+
 
 ## Quick Start / Commands
 

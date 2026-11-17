@@ -8,12 +8,48 @@ terraform {
   }
 }
 
+resource "hcloud_firewall" "mywall" {
+    name = "my-wall"
+
+    # 1. Inbound SSH (Port 22): Only own IP
+    rule{
+        direction = "in"
+        protocol = "tcp"
+        port = "22"
+        source_ips = [
+            var.my_ip
+        ]
+    }
+
+    # 2. Inbound Web (Port 80 / 443): Public to all
+    rule {
+        direction = "in"
+        protocol  = "tcp"
+        port      = "80"
+        source_ips = [
+            "0.0.0.0/0",
+            "::/0"
+        ]
+    }
+
+    rule {
+        direction = "in"
+        protocol  = "tcp"
+        port      = "443"
+        source_ips = [
+            "0.0.0.0/0",
+            "::/0"
+        ]
+    }
+}
+
 resource "hcloud_server" "node" {
     name        = "llm-hardening-node"
     server_type = var.server_type
     image       = var.os_type
     location    = var.location
     ssh_keys    = [hcloud_ssh_key.default.id]
+    firewall_ids = [hcloud_firewall.mywall.id]
 
     user_data = file("${path.module}/../infra/cloud-init.yaml")
 
