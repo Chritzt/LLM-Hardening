@@ -9,8 +9,18 @@ packages:
   - ufw
   - curl
 
+write_files:
+  - path: /docker/nginx/nginx.conf
+    permissions: "0644"
+    encoding: b64
+    content: ${nginx_conf_b64}
+
+  - path: /docker/docker-compose.yml
+    permissions: "0644"
+    encoding: b64
+    content: ${docker_compose_b64}
+
 runcmd:
-  # 1. 4 GB Swap zuverlässig per Shell anlegen
   - fallocate -l 4G /swapfile
   - chmod 600 /swapfile
   - mkswap /swapfile
@@ -18,10 +28,10 @@ runcmd:
   - echo '/swapfile none swap sw 0 0' >> /etc/fstab
   - sysctl vm.swappiness=20
   - echo 'vm.swappiness=20' >> /etc/sysctl.conf
-  
+
   # 2. Enable Docker service
   - systemctl enable --now docker
-  
+
   # 3. Configure UFW Firewall (Default Deny Incoming, Allow SSH, HTTP, HTTPS)
   - ufw default deny incoming
   - ufw default allow outgoing
@@ -30,10 +40,10 @@ runcmd:
   - ufw allow 443/tcp
   - ufw --force enable
 
-# 4. Prepare workspace directory & deploy Ollama & Open WebUI
-  - mkdir -p /opt/llm-hardening-lab
+  # 4. Prepare workspace directory, network, volume & deploy stack
+  - mkdir -p /opt/llm-hardening-lab /docker/nginx
   - docker network create llm-net || true
-  - docker run -d --net=llm-net -v ollama:/root/.ollama -p 11434:11434 --name ollama --restart always ollama/ollama
-  - sleep 5
+  - docker volume create ollama || true
+  - docker compose -f /docker/docker-compose.yml up -d
+  - until docker exec ollama ollama list >/dev/null 2>&1; do sleep 2; done
   - docker exec ollama ollama pull tinyllama
-  - docker run -d --net=llm-net -p 80:3000 -e CUSTOM_MODELS="tinyllama" -e BASE_URL="http://ollama:11434" -e CODE="" --name next-web --restart always yidadaa/chatgpt-next-web
