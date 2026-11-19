@@ -1,0 +1,49 @@
+services:
+  ollama:
+    image: ollama/ollama
+    container_name: ollama
+    restart: always
+    volumes:
+      - ollama:/root/.ollama
+    ports:
+      - "11434:11434"
+    mem_limit: 700m
+    networks:
+      - llm-net
+
+  next-web:
+    image: yidadaa/chatgpt-next-web
+    container_name: next-web
+    restart: always
+    environment:
+      - CUSTOM_MODELS=tinyllama
+      - BASE_URL=http://ollama:11434
+      - CODE=
+    depends_on:
+      - ollama
+    mem_limit: 256m
+    networks:
+      - llm-net
+
+  nginx:
+    image: nginx:alpine
+    container_name: nginx
+    restart: always
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - next-web
+      - ollama
+    mem_limit: 64m
+    networks:
+      - llm-net
+
+volumes:
+  ollama:
+    external: true
+
+networks:
+  llm-net:
+    external: true
