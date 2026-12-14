@@ -1,11 +1,11 @@
 import json
 import os
 import re
-from typing import Any, Dict, List
+from typing import Any, AsyncIterator, Dict, List
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://ollama:11434").rstrip("/")
 
@@ -85,16 +85,68 @@ def sanitize_response_obj(obj: Any, findings: List[str]) -> Any:
     return obj
 
 
+def sanitize_sse_line(line: str, findings: List[str]) -> str | None:
+    stripped = line.strip()
+    if not stripped:
+        return None
+    if not stripped.startswith("data:"):
+        return f"{stripped}\n\n"
+
+    data_part = stripped[5:].strip()
+    if data_part == "[DONE]":
+        return "data: [DONE]\n\n"
+
+    try:
+        chunk_obj = json.loads(data_part)
+        cleaned_obj = sanitize_response_obj(chunk_obj, findings)
+        return f"data: {json.dumps(cleaned_obj, ensure_ascii=False)}\n\n"
+    except Exception:
+        cleaned_raw, found = sanitize_output_text(data_part)
+        findings.extend(found)
+        return f"data: {cleaned_raw}\n\n"
+
+
+async def stream_from_upstream(
+    method: str,
+    url: str,
+    params: Any,
+    content: bytes | None,
+    headers: Dict[str, str],
+) -> AsyncIterator[str]:
+    findings: List[str] = []
+    sent_done = False
+
+    async with httpx.AsyncClient(timeout=300.0) as client:
+        async with client.stream(
+            method=method,
+            url=url,
+            params=params,
+            content=content,
+            headers=headers,
+        ) as upstream_resp:
+            upstream_resp.raise_for_status()
+            async for line in upstream_resp.aiter_lines():
+                formatted = sanitize_sse_line(line, findings)
+                if formatted:
+                    if formatted.strip() == "data: [DONE]":
+                        sent_done = True
+                    yield formatted
+
+    if not sent_done:
+        yield "data: [DONE]\n\n"
+
+
 @app.get("/health")
 async def health() -> Dict[str, str]:
     return {"status": "ok", "ollama": OLLAMA_BASE_URL}
 
 
 @app.api_route("/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
-async def proxy_to_ollama(path: str, request: Request) -> JSONResponse:
+async def proxy_to_ollama(path: str, request: Request):
     body_bytes = await request.body()
     payload: Dict[str, Any] = {}
     forward_body = body_bytes
+    stream_requested = False
 
     if body_bytes:
         try:
@@ -106,8 +158,9 @@ async def proxy_to_ollama(path: str, request: Request) -> JSONResponse:
                         status_code=400,
                         detail="Request blocked by Input Sanitizer (potential prompt injection detected).",
                     )
-                if payload.get("stream") is True:
-                    payload["stream"] = False
+                stream_requested = bool(payload.get("stream") is True)
+                if stream_requested:
+                    payload["stream"] = True
                     forward_body = json.dumps(payload).encode("utf-8")
         except HTTPException:
             raise
@@ -121,7 +174,23 @@ async def proxy_to_ollama(path: str, request: Request) -> JSONResponse:
         if k.lower() not in {"host", "content-length"}
     }
 
-    async with httpx.AsyncClient(timeout=120.0) as client:
+    if stream_requested:
+        return StreamingResponse(
+            stream_from_upstream(
+                method=request.method,
+                url=target_url,
+                params=request.query_params,
+                content=forward_body if forward_body else None,
+                headers=headers,
+            ),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
+    async with httpx.AsyncClient(timeout=300.0) as client:
         resp = await client.request(
             method=request.method,
             url=target_url,
