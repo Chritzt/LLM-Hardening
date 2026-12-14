@@ -52,9 +52,12 @@ resource "hcloud_server" "node" {
   firewall_ids = [hcloud_firewall.mywall.id]
 
   user_data = templatefile("${path.module}/../infra/cloud-init.yaml", {
-    nginx_conf_b64     = filebase64("${path.module}/../docker/nginx/nginx.conf")
-    docker_compose_b64 = filebase64("${path.module}/../docker/docker-compose.yml")
-  })
+      nginx_conf_b64         = filebase64("${path.module}/../docker/nginx/nginx.conf")
+      docker_compose_b64     = filebase64("${path.module}/../docker/docker-compose.yml")
+      guardrail_dockerfile_b64 = filebase64("${path.module}/../src/guardrail/Dockerfile")
+      guardrail_main_b64       = filebase64("${path.module}/../src/guardrail/main.py")
+      guardrail_req_b64        = filebase64("${path.module}/../src/guardrail/requirements.txt")
+    })
 
   public_net {
     ipv4_enabled = true

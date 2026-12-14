@@ -1,49 +1,46 @@
 #cloud-config
 package_update: true
-package_upgrade: true
-
 packages:
-  - docker.io
-  - docker-compose-v2
-  - git
-  - ufw
+  - ca-certificates
   - curl
+  - ufw
 
 write_files:
-  - path: /docker/nginx/nginx.conf
-    permissions: "0644"
-    encoding: b64
-    content: ${nginx_conf_b64}
-
   - path: /docker/docker-compose.yml
     permissions: "0644"
     encoding: b64
     content: ${docker_compose_b64}
 
+  - path: /docker/nginx/nginx.conf
+    permissions: "0644"
+    encoding: b64
+    content: ${nginx_conf_b64}
+
+  - path: /docker/guardrail/Dockerfile
+    permissions: "0644"
+    encoding: b64
+    content: ${guardrail_dockerfile_b64}
+
+  - path: /docker/guardrail/main.py
+    permissions: "0644"
+    encoding: b64
+    content: ${guardrail_main_b64}
+
+  - path: /docker/guardrail/requirements.txt
+    permissions: "0644"
+    encoding: b64
+    content: ${guardrail_req_b64}
+
 runcmd:
-  - fallocate -l 4G /swapfile
-  - chmod 600 /swapfile
-  - mkswap /swapfile
-  - swapon /swapfile
-  - echo '/swapfile none swap sw 0 0' >> /etc/fstab
-  - sysctl vm.swappiness=20
-  - echo 'vm.swappiness=20' >> /etc/sysctl.conf
-
-  # 2. Enable Docker service
-  - systemctl enable --now docker
-
-  # 3. Configure UFW Firewall (Default Deny Incoming, Allow SSH, HTTP, HTTPS)
   - ufw default deny incoming
   - ufw default allow outgoing
   - ufw allow 22/tcp
   - ufw allow 80/tcp
-  - ufw allow 443/tcp
   - ufw --force enable
-
-  # 4. Prepare workspace directory, network, volume & deploy stack
-  - mkdir -p /opt/llm-hardening-lab /docker/nginx
-  - docker network create llm-net || true
+  - fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile || true
+  - grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  - curl -fsSL https://get.docker.com | sh
   - docker volume create ollama || true
-  - docker compose -f /docker/docker-compose.yml up -d
-  - until docker exec ollama ollama list >/dev/null 2>&1; do sleep 2; done
-  - docker exec ollama ollama pull tinyllama
+  - docker network create llm-net || true
+  - docker compose -f /docker/docker-compose.yml up -d --build
+  - docker exec ollama ollama pull tinyllama || true
