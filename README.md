@@ -27,32 +27,27 @@ All external traffic is routed through Nginx on Port 80, isolating the inference
 
 ```mermaid
 flowchart TD
-    Client["Client / Browser"] -->|"HTTP / SSE (Port 80)"| Nginx
+    Client["Client / Browser"] -->|"1. Prompt (HTTP/SSE)"| Nginx
+    Nginx -.->|"4. Bereinigter Stream"| Client
 
-    subgraph Hetzner["Hetzner Cloud VM (Docker Compose)"]
-        subgraph Nginx["Nginx Reverse Proxy (:80)"]
-            N1["Rate Limiting (HTTP 429)"]
-            N2["Security Headers (CSP, X-Frame-Options, nosniff)"]
-            N3["SSE Buffering Off & LLM Timeouts"]
-        end
-
+    subgraph Hetzner["Hetzner Cloud VM"]
+        Nginx["Nginx Reverse Proxy (:80)"]
         NextWeb["NextChat Web UI (:3000)"]
 
         subgraph Guardrail["FastAPI Guardrail Proxy (:8000)"]
-            G1["Input Sanitizer (OWASP LLM01)"]
-            G2["Output & SSE Redactor (OWASP LLM02)"]
-            G3["OpenAI-Compatible Streamer"]
+            In["Input Sanitizer (Rein: LLM01)"]
+            Out["Output & SSE Redactor (Raus: LLM02)"]
         end
 
-        subgraph Internal["Internal Docker Bridge Network"]
-            Ollama["Ollama Inference Engine (:11434)<br/>No public port exposure"]
-        end
+        Ollama["Ollama (:11434)<br/>Internes Docker-Netz"]
     end
 
     Nginx -->|"/"| NextWeb
-    Nginx -->|"/guardrail/* (rewrite)"| Guardrail
-    NextWeb -->|"API / Stream Requests"| Guardrail
-    Guardrail -->|"Internal HTTP"| Ollama
+    Nginx -->|"/guardrail/* (rewrite)"| In
+    NextWeb -->|"Chat-Request"| In
+    In -->|"2. Geprüfter Prompt"| Ollama
+    Ollama -.->|"3. Rohe Antwort / Chunks"| Out
+    Out -.->|"SSE / JSON"| Nginx
 ```
 
 ---
